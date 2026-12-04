@@ -2,24 +2,26 @@
 
 The standard Dev by Taylor development lifecycle, from repository setup to merged work.
 
-Every stage uses [Matt Pocock's skills](https://github.com/mattpocock/skills) **as published, unchanged**, with no custom orchestration. A human starts each stage by typing its slash command. Skills only call the skills they are written to call (`/implement` runs `tdd` and `code-review`). Stages connect only through artifacts that already exist: the issue tracker, the repo's docs, git branches, pull requests, and comments on them. This doc says *when* to run each skill. For *what* a skill does, read its `SKILL.md`.
+Every stage uses [Matt Pocock's skills](https://github.com/mattpocock/skills) **as published, unchanged**, with no custom orchestration. A human starts each stage by invoking its skill. Skills only call the skills they are written to call (`implement` runs `tdd` and `code-review`). Stages connect only through artifacts that already exist: the issue tracker, the repo's docs, git branches, pull requests, and comments on them. This doc says *when* to run each skill. For *what* a skill does, read its `SKILL.md`.
+
+**Skill invocation.** This workflow uses bare skill names. Invoke them as `/skill-name` in Claude Code or `$skill-name` in Codex. Both follow the same workflow and human approval gates.
 
 ## Lifecycle at a glance
 
 ```mermaid
 flowchart TD
     subgraph Setup["1. Repository setup (once per repo)"]
-        S1["/setup-matt-pocock-skills"]
+        S1["setup-matt-pocock-skills"]
         S2["Shared standards + CI<br/>+ merge governance mode"]
         S1 --> S2
     end
 
     subgraph Plan["2. Planning"]
-        P1["/grill-with-docs"]
+        P1["grill-with-docs"]
         P2{"Open design question?"}
-        P3["/prototype<br/>(throwaway)"]
-        P4["/to-spec"]
-        P5["/to-tickets<br/>(ready-for-agent only if ready)"]
+        P3["prototype<br/>(throwaway)"]
+        P4["to-spec"]
+        P5["to-tickets<br/>(ready-for-agent only if ready)"]
         P1 --> P2
         P2 -- yes --> P3 --> P1
         P2 -- no --> P4 --> P5
@@ -28,7 +30,7 @@ flowchart TD
     subgraph Build["3. Implementation (one ticket per session)"]
         B0["Pick a ready ticket"]
         B1["Record requirements baseline;<br/>create worktree (--no-track)"]
-        B2["/implement<br/>(tdd → code-review → commit)"]
+        B2["implement<br/>(tdd → code-review → commit)"]
         B0 --> B1 --> B2
     end
 
@@ -39,7 +41,7 @@ flowchart TD
     end
 
     subgraph Publish["4. Publication"]
-        R1["/pr + open PR"]
+        R1["pr + open PR"]
         R2{"CI green on head SHA?<br/>(or manual verification)"}
         R3{"Owner approval<br/>recorded for head SHA?"}
         R4["Human merges to main"]
@@ -51,33 +53,42 @@ flowchart TD
     end
 
     subgraph Improve["5. Continuous improvement + close-out"]
-        I1["/retro<br/>(same session, worktree still present)"]
-        I2["Confirm ticket outcome"]
-        I3["Promote newly ready tickets"]
-        I4["Inspect + remove worktree"]
-        I1 --> I2 --> I3 --> I4
+        I1["Human invokes retro<br/>(same session, worktree still present)"]
+        I2{"Agent verified merged PR<br/>and no unpublished work?"}
+        I3["Confirm ticket outcome"]
+        I4["Promote newly ready tickets"]
+        I5{"Merged PR to clean up?"}
+        I6["Return to original checkout<br/>and remove completed worktree"]
+        I7["Fast-forward main and<br/>delete local feature branch safely"]
+        I8["Prune stale remote refs and<br/>report cleanup results and blockers"]
+        I9["Report verification blocker and stop"]
+        I1 --> I2
+        I2 -- yes --> I3 --> I4 --> I5
+        I2 -- no --> I9
+        I5 -- yes --> I6 --> I7 --> I8
     end
 
     S2 --> P1
     P5 --> B0
     P5 --> H1
     B2 -- review clean --> R1
-    R4 --> I1
-    H2 --> I3
+    R4 -- human confirms merge --> I1
+    H2 -- ticket closed as completed --> I4
     I1 -. "environment fixes become tickets" .-> P5
-    I4 -. "next ticket" .-> B0
+    I5 -. "no, human-only ticket complete" .-> B0
+    I8 -. "if close-out succeeded" .-> B0
 ```
 
 ## 1. Repository setup
 
 Do this once per repository, before any planning.
 
-1. **Run `/setup-matt-pocock-skills`.** It records the issue tracker (GitHub Issues for our repos), the triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), and the domain doc layout. Create any missing triage labels in the GitHub repo.
-2. **Establish shared engineering standards.** Add `CODING_STANDARDS.md` at the repo root. `code-review` reviews against it and `/retro` adds to it. Start with the Dev by Taylor shared standards, then add stack-specific rules. Put mechanical rules in tooling (linter, formatter, typechecker config), not prose.
+1. **Run `setup-matt-pocock-skills`.** It records the issue tracker (GitHub Issues for our repos), the triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), and the domain doc layout. Create any missing triage labels in the GitHub repo.
+2. **Establish shared engineering standards.** Add `CODING_STANDARDS.md` at the repo root. `code-review` reviews against it and `retro` adds to it. Start with the Dev by Taylor shared standards, then add stack-specific rules. Put mechanical rules in tooling (linter, formatter, typechecker config), not prose.
 3. **Establish CI.** Add a CI workflow (e.g. `.github/workflows/ci.yml`) that runs the repo's install-from-lockfile, lint, typecheck, and full test commands on every pull request and on pushes to `main`. If the repo can't run CI yet, write the full verification command in `CODING_STANDARDS.md` so [manual verification](#ci-verification) has something to run.
 4. **Choose and record the [merge governance mode](#merge-governance)** in a `## Merge governance` section of the repo's `CLAUDE.md`/`AGENTS.md`: the mode (`enforced` or `manual`), the human owner's GitHub login(s), and whether this is a single-maintainer repo. In `enforced` mode, configure the branch protection or ruleset described there.
 
-**Bootstrap:** the setup PRs themselves go through `/pr` and a human merge under `manual` mode, since CI and protection don't exist until they merge.
+**Bootstrap:** the setup PRs themselves go through `pr` and a human merge under `manual` mode, since CI and protection don't exist until they merge.
 
 **Done when:** on `main`, `docs/agents/issue-tracker.md`, `CODING_STANDARDS.md` and the `## Merge governance` section exist. Also, either CI has passed at least once or a manual verification command is documented. And in `enforced` mode, `main` rejects merges without the required checks.
 
@@ -87,19 +98,19 @@ Planning ends with approved, dependency-ordered tickets in the tracker. Don't wr
 
 | Step | Skill | Output |
 | --- | --- | --- |
-| Interrogate the idea | `/grill-with-docs` | Resolved questions; updated `GLOSSARY.md` and ADRs |
-| Answer a blocking design question *(only when needed)* | `/prototype` | An answer fed back into the grilling. The prototype is never merged as production code |
-| Synthesise | `/to-spec` | A spec issue in the tracker |
-| Slice | `/to-tickets` | One issue per ticket, with [blocking edges](#ticket-dependencies) |
+| Interrogate the idea | `grill-with-docs` | Resolved questions; updated `GLOSSARY.md` and ADRs |
+| Answer a blocking design question *(only when needed)* | `prototype` | An answer fed back into the grilling. The prototype is never merged as production code |
+| Synthesise | `to-spec` | A spec issue in the tracker |
+| Slice | `to-tickets` | One issue per ticket, with [blocking edges](#ticket-dependencies) |
 
 Rules:
 
-- When a `/prototype` answers its question, return to `/grill-with-docs` so the decision is recorded in the docs.
-- Run `/to-spec` and `/to-tickets` in the same session as the grilling.
-- **Apply labels by the [readiness rule](#ticket-dependencies).** `/to-tickets` applies `ready-for-agent` "unless instructed otherwise", so instruct it when you invoke it:
+- When a `prototype` answers its question, return to `grill-with-docs` so the decision is recorded in the docs.
+- Run `to-spec` and `to-tickets` in the same session as the grilling.
+- **Apply labels by the [readiness rule](#ticket-dependencies).** `to-tickets` applies `ready-for-agent` "unless instructed otherwise", so instruct it when you invoke it:
 
   ```text
-  /to-tickets #<spec>. Apply ready-for-agent only to agent tickets with no blockers. Label work only a human can do (secrets, DNS, accounts, sign-offs) ready-for-human. Publish other blocked tickets without a triage label.
+  to-tickets #<spec>. Apply ready-for-agent only to agent tickets with no blockers. Label work only a human can do (secrets, DNS, accounts, sign-offs) ready-for-human. Publish other blocked tickets without a triage label.
   ```
 
   Check every published ticket's labels before leaving planning.
@@ -125,12 +136,12 @@ Implement each agent ticket in its own session and its own isolated worktree. Hu
    ```
 
    `<type>` is a Conventional Commits type (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`). Start the session inside the worktree. Never implement on `main` or in a worktree another session owns.
-4. **Run `/implement <ticket reference>`.** The skill drives `tdd` at the seams agreed in planning, runs the checks, runs `code-review` (against `CODING_STANDARDS.md` and the ticket or spec), and commits to the worktree's branch. Resolve review findings in the same session. Turn anything deliberately deferred into a follow-up ticket.
-5. **Keep the session and the worktree.** Both are needed until `/retro` finishes in stage 5.
+4. **Run `implement <ticket reference>`.** The skill drives `tdd` at the seams agreed in planning, runs the checks, runs `code-review` (against `CODING_STANDARDS.md` and the ticket or spec), and commits to the worktree's branch. Resolve review findings in the same session. Turn anything deliberately deferred into a follow-up ticket.
+5. **Keep the session and the worktree.** Both are needed until `retro` finishes in stage 5.
 
 ## 4. Publication
 
-1. **Write the PR body with `/pr`.** Then set the upstream on first publish (`git push -u origin <branch>`) and open the PR against `main` (`gh pr create --body-file …`). `/pr`'s Summary, Evidence and Merge Danger come first, and `/pr`'s Summary is the PR's Summary. Then add the shared PR template's remaining sections: Linked issue(s), Changes and scope, Requirements provenance, Verification, Safety and deferred work, and Merge checklist.
+1. **Write the PR body with `pr`.** Then set the upstream on first publish (`git push -u origin <branch>`) and open the PR against `main` (`gh pr create --body-file …`). `pr`'s Summary, Evidence and Merge Danger come first, and `pr`'s Summary is the PR's Summary. Then add the shared PR template's remaining sections: Linked issue(s), Changes and scope, Requirements provenance, Verification, Safety and deferred work, and Merge checklist.
    - Use `Closes #<ticket>` only when the PR fully meets the ticket's acceptance criteria. Otherwise use `Refs #<ticket>`.
    - Before asking for approval, [inspect every worktree](#worktree-inspection) and fill in "Unresolved worktree items".
 2. **Verify CI on the exact PR head commit**, as described in [CI verification](#ci-verification). If verification fails, fix it in the same worktree and session, push, and verify the new head.
@@ -138,12 +149,20 @@ Implement each agent ticket in its own session and its own isolated worktree. Hu
 
 ## 5. Continuous improvement and close-out
 
-Do these steps in order, after the merge, in the implementation session:
+After a human confirms the merge, complete these steps in order in the implementation session. The agent owns close-out once `retro` finishes.
 
-1. **Run `/retro`** while the worktree and session are still present, so the retro can read the actual session and inspect the files it touched. It suggests changes to the agent's **environment** (navigation pointers, automated checks, `CODING_STANDARDS.md`, steering files, tool economy, information access), not to the shipped code. Accepted suggestions become tickets. Fix problems in the repo's environment, never in the skills.
-2. **Confirm the ticket outcome.** A `Closes` PR should have closed its ticket as completed. A `Refs` ticket stays open. Never close an agent ticket by hand.
-3. **Promote newly ready tickets.** Apply `ready-for-agent` to each ticket that now satisfies the [readiness rule](#ticket-dependencies).
-4. **Remove the worktree** only after `/retro` has finished and a [worktree inspection](#worktree-inspection) shows nothing unpublished or unfinished: `git worktree remove ../<repo>-<ticket-number>`.
+1. **The human invokes `retro`** while the worktree and session are still present, so the retro can read the actual session and inspect the files it touched. It suggests changes to the agent's **environment** (navigation pointers, automated checks, `CODING_STANDARDS.md`, steering files, tool economy, information access), not to the shipped code. Accepted suggestions become tickets. Fix problems in the repo's environment, never in the skills.
+2. **Verify the merge and publication.** Confirm in GitHub that the intended PR is `MERGED` into this repository's `main` and record the merge commit. Verify that the PR's published head repository and branch are the ones used for this work, and that its head SHA matches the local feature branch tip and the completed worktree's `HEAD`.
+   Use [worktree inspection](#worktree-inspection) to check for staged, unstaged, untracked, or unfinished work and stashes associated with the completed worktree. Check ignored files for local work that removal would discard. If any verification fails or local work remains, stop close-out, preserve the work, and report the blocker.
+3. **Confirm the ticket outcome.** A `Closes` PR should have closed its ticket as completed. A `Refs` ticket stays open. Never close an agent ticket by hand.
+4. **Promote newly ready tickets.** Apply `ready-for-agent` to each ticket that now satisfies the [readiness rule](#ticket-dependencies).
+5. **Return to the checkout where the worktree was created.** Identify the completed worktree in the inventory, confirm it belongs to this session, and make sure it is no longer in use. Recheck that its branch, head, and worktree contents are safe to remove. Run `git worktree remove <completed-worktree-path>` from the original checkout.
+6. **Refresh local `main`.** Run `git fetch --no-prune origin` to keep remote-tracking refs available for the branch deletion check. After a successful fetch, verify that `origin/main` contains the PR's merge commit and that local `main` is equal to or an ancestor of `origin/main`.
+   In the original checkout, proceed only if it is clean and available and no other worktree has `main` checked out. Run `git switch --no-overwrite-ignore main` if needed, then run `git merge --ff-only --no-overwrite-ignore origin/main`.
+7. **Delete the completed branch and prune stale refs.** After successful worktree removal and verification of the fetched merge commit, confirm the feature branch still points to the verified PR head and is free of any checkout.
+   If the PR head is outside local `main`'s history, as can happen after a squash or rebase, also confirm that the branch tracks the published upstream and that its remote-tracking ref still matches the verified PR head. Once these checks pass, use `git branch -d <completed-branch>`. If a check fails or Git refuses, keep the branch and report the reason.
+   After handling branch deletion, use `git remote prune --dry-run origin` to confirm only stale remote-tracking refs will be pruned, then run `git remote prune origin`.
+8. **Report close-out.** Include the verified PR, promoted tickets, the worktree and branch disposition, the result of updating `main`, any pruned refs, and blockers. If a cleanup step is blocked, preserve the affected work and continue only with steps whose prerequisites still hold. Never force-delete, discard changes, or interfere with active worktrees.
 
 ## Human-only tickets
 
@@ -159,7 +178,7 @@ Some tickets can only be done by a human: provisioning a secret, a DNS or billin
 
 ### Ticket dependencies
 
-**Blocking edges** come from `/to-tickets`. They are stored as native GitHub issue dependencies, or as a fallback, a `Blocked by: #<n>` line at the top of the ticket body. List a ticket's blockers with `gh issue view <n> --json blockedBy`, or read that line.
+**Blocking edges** come from `to-tickets`. They are stored as native GitHub issue dependencies, or as a fallback, a `Blocked by: #<n>` line at the top of the ticket body. List a ticket's blockers with `gh issue view <n> --json blockedBy`, or read that line.
 
 **Satisfied-blocker rule.** A blocker counts as satisfied only when it is closed as `COMPLETED` **and** one of these is true:
 
@@ -187,7 +206,7 @@ Closed by itself is never enough. A blocker closed as not planned, closed as a d
 
 - **Work the frontier.** Ready tickets may run in parallel, each in its own worktree and session. Don't stack branches on unmerged work.
 - **Don't edit edges silently.** If implementation reveals a missing or wrong dependency, stop, update the edge, remove `ready-for-agent` if needed, and tell the human owner.
-- **Wide refactors use expand → migrate → contract**, as `/to-tickets` sequences them, so `main` stays green between batches.
+- **Wide refactors use expand → migrate → contract**, as `to-tickets` sequences them, so `main` stays green between batches.
 - **Partial work:** one PR per branch and worktree. A ticket that needs several PRs gets `Refs` on each, and `Closes` only on the last one.
 
 ### Package and tooling dependencies
