@@ -29,7 +29,7 @@ flowchart TD
 
     subgraph Build["3. Implementation (one ticket per session)"]
         B0["Pick a ready ticket"]
-        B1["Record requirements baseline;<br/>create worktree (--no-track)"]
+        B1["Record requirements baseline;<br/>create feature branch (--no-track)<br/>worktree only for parallel work"]
         B2["implement<br/>(tdd → code-review → commit)"]
         B0 --> B1 --> B2
     end
@@ -53,12 +53,12 @@ flowchart TD
     end
 
     subgraph Improve["5. Continuous improvement + close-out"]
-        I1["Human invokes retro<br/>(same session, worktree still present)"]
+        I1["Human invokes retro<br/>(same session, checkout still present)"]
         I2{"Agent verified merged PR<br/>and no unpublished work?"}
         I3["Confirm ticket outcome"]
         I4["Promote newly ready tickets"]
         I5{"Merged PR to clean up?"}
-        I6["Return to original checkout<br/>and remove completed worktree"]
+        I6["Original checkout: switch to main<br/>Remove worktree only if one was created"]
         I7["Fast-forward main and<br/>delete local feature branch safely"]
         I8["Prune stale remote refs and<br/>report cleanup results and blockers"]
         I9["Report verification blocker and stop"]
@@ -119,7 +119,7 @@ Rules:
 
 ## 3. Implementation
 
-Implement each agent ticket in its own session and its own isolated worktree. Human-only tickets follow [Human-only tickets](#human-only-tickets) instead.
+Implement each agent ticket in its own session and on its own feature branch. **Default to the original checkout for sequential development.** Use separate worktrees only when independent tickets are being implemented concurrently; never share a checkout between active implementation sessions. Human-only tickets follow [Human-only tickets](#human-only-tickets) instead.
 
 1. **Pick a ticket** that satisfies the [readiness rule](#ticket-dependencies). Re-check this even when the label is present.
 2. **Record the requirements baseline** before writing code, as the shared PR template expects. Record:
@@ -128,41 +128,52 @@ Implement each agent ticket in its own session and its own isolated worktree. Hu
    - for any committed spec, evidence that its commit is reachable from the baseline (`git merge-base --is-ancestor <spec-sha> <baseline-sha>`).
 
    If the baseline can't be verified, stop and resolve that first.
-3. **Create the isolated worktree** from the baseline with `--no-track`, so the new branch never tracks `origin/main` by accident:
+3. **Create a feature branch** from the verified baseline with `--no-track`, so the new branch never tracks `origin/main` by accident. Fetch before recording the baseline; recheck it if the fetched ref changes. Inspect the checkout for local work and confirm no other session is using it before switching branches.
+
+   Sequential development (default, in the original checkout):
 
    ```sh
-   git fetch origin
+   git switch --no-overwrite-ignore main
+   git merge --ff-only --no-overwrite-ignore origin/main
+   git switch --no-track --no-overwrite-ignore -c <type>/<ticket-number>-<slug> origin/main
+   ```
+
+   Stop if local `main` has diverged or is ahead of `origin/main`, or if switching would interfere with local work. Start the agent session in the existing checkout.
+
+   Parallel development (only when needed): give each concurrent implementation session its own branch and checkout. A session already using the original checkout can stay there; create a separate worktree for each additional session:
+
+   ```sh
    git worktree add --no-track -b <type>/<ticket-number>-<slug> ../<repo>-<ticket-number> origin/main
    ```
 
-   `<type>` is a Conventional Commits type (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`). Start the session inside the worktree. Never implement on `main` or in a worktree another session owns.
-4. **Run `implement <ticket reference>`.** The skill drives `tdd` at the seams agreed in planning, runs the checks, runs `code-review` (against `CODING_STANDARDS.md` and the ticket or spec), and commits to the worktree's branch. Resolve review findings in the same session. Turn anything deliberately deferred into a follow-up ticket.
-5. **Keep the session and the worktree.** Both are needed until `retro` finishes in stage 5.
+   `<type>` is a Conventional Commits type (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`). Start the additional session inside its worktree. Never implement on `main` or in a checkout another session owns.
+4. **Run `implement <ticket reference>`.** The skill drives `tdd` at the seams agreed in planning, runs the checks, runs `code-review` (against `CODING_STANDARDS.md` and the ticket or spec), and commits to the ticket's feature branch. Resolve review findings in the same session. Turn anything deliberately deferred into a follow-up ticket.
+5. **Keep the session and checkout.** Both are needed until `retro` finishes in stage 5.
 
 ## 4. Publication
 
 1. **Write the PR body with `pr`.** Then set the upstream on first publish (`git push -u origin <branch>`) and open the PR against `main` (`gh pr create --body-file …`). `pr`'s Summary, Evidence and Merge Danger come first, and `pr`'s Summary is the PR's Summary. Then add the shared PR template's remaining sections: Linked issue(s), Changes and scope, Requirements provenance, Verification, Safety and deferred work, and Merge checklist.
    - Use `Closes #<ticket>` only when the PR fully meets the ticket's acceptance criteria. Otherwise use `Refs #<ticket>`.
    - Before asking for approval, [inspect every worktree](#worktree-inspection) and fill in "Unresolved worktree items".
-2. **Verify CI on the exact PR head commit**, as described in [CI verification](#ci-verification). If verification fails, fix it in the same worktree and session, push, and verify the new head.
+2. **Verify CI on the exact PR head commit**, as described in [CI verification](#ci-verification). If verification fails, fix it in the same checkout and session, push, and verify the new head.
 3. **Get merge approval, then the human merges**, following [Merge governance](#merge-governance).
 
 ## 5. Continuous improvement and close-out
 
 After a human confirms the merge, complete these steps in order in the implementation session. The agent owns close-out once `retro` finishes.
 
-1. **The human invokes `retro`** while the worktree and session are still present, so the retro can read the actual session and inspect the files it touched. It suggests changes to the agent's **environment** (navigation pointers, automated checks, `CODING_STANDARDS.md`, steering files, tool economy, information access), not to the shipped code. Accepted suggestions become tickets. Fix problems in the repo's environment, never in the skills.
-2. **Verify the merge and publication.** Confirm in GitHub that the intended PR is `MERGED` into this repository's `main` and record the merge commit. Verify that the PR's published head repository and branch are the ones used for this work, and that its head SHA matches the local feature branch tip and the completed worktree's `HEAD`.
-   Use [worktree inspection](#worktree-inspection) to check for staged, unstaged, untracked, or unfinished work and stashes associated with the completed worktree. Check ignored files for local work that removal would discard. If any verification fails or local work remains, stop close-out, preserve the work, and report the blocker.
+1. **The human invokes `retro`** while the checkout and session are still present, so the retro can read the actual session and inspect the files it touched. It suggests changes to the agent's **environment** (navigation pointers, automated checks, `CODING_STANDARDS.md`, steering files, tool economy, information access), not to the shipped code. Accepted suggestions become tickets. Fix problems in the repo's environment, never in the skills.
+2. **Verify the merge and publication.** Confirm in GitHub that the intended PR is `MERGED` into this repository's `main` and record the merge commit. Verify that the PR's published head repository and branch are the ones used for this work, and that its head SHA matches the local feature branch tip and the implementation checkout's `HEAD`.
+   Use [worktree inspection](#worktree-inspection) to check for staged, unstaged, untracked, or unfinished work and stashes associated with the implementation checkout. If a separate worktree was created, check ignored files for local work that removal would discard. If any verification fails or local work remains, stop close-out, preserve the work, and report the blocker.
 3. **Confirm the ticket outcome.** A `Closes` PR should have closed its ticket as completed. A `Refs` ticket stays open. Never close an agent ticket by hand.
 4. **Promote newly ready tickets.** Apply `ready-for-agent` to each ticket that now satisfies the [readiness rule](#ticket-dependencies).
-5. **Return to the checkout where the worktree was created.** Identify the completed worktree in the inventory, confirm it belongs to this session, and make sure it is no longer in use. Recheck that its branch, head, and worktree contents are safe to remove. Run `git worktree remove <completed-worktree-path>` from the original checkout.
+5. **Close out the implementation checkout.** For the default branch-only workflow, stay in the original checkout; do not remove any directory. Switch to `main` in step 6. If a separate worktree was created, identify it in the inventory, confirm it belongs to this session, and make sure it is no longer in use (including the user's app, editor and terminals). Recheck that its branch, head and contents are safe to remove. From the original checkout, run `git worktree remove <completed-worktree-path>` only when safe. If the original checkout is occupied by another session, defer operations there and report the blocker.
 6. **Refresh local `main`.** Run `git fetch --no-prune origin` to keep remote-tracking refs available for the branch deletion check. After a successful fetch, verify that `origin/main` contains the PR's merge commit and that local `main` is equal to or an ancestor of `origin/main`.
-   In the original checkout, proceed only if it is clean and available and no other worktree has `main` checked out. Run `git switch --no-overwrite-ignore main` if needed, then run `git merge --ff-only --no-overwrite-ignore origin/main`.
-7. **Delete the completed branch and prune stale refs.** After successful worktree removal and verification of the fetched merge commit, confirm the feature branch still points to the verified PR head and is free of any checkout.
+   In the original checkout, proceed only if it is clean and available to this session and no other worktree has `main` checked out. Run `git switch --no-overwrite-ignore main` if needed, then run `git merge --ff-only --no-overwrite-ignore origin/main`.
+7. **Delete the completed branch and prune stale refs.** After switching away from the feature branch (and removing its separate worktree if one was created), and verifying the fetched merge commit, confirm the feature branch still points to the verified PR head and is free of any checkout.
    If the PR head is outside local `main`'s history, as can happen after a squash or rebase, also confirm that the branch tracks the published upstream and that its remote-tracking ref still matches the verified PR head. Once these checks pass, use `git branch -d <completed-branch>`. If a check fails or Git refuses, keep the branch and report the reason.
    After handling branch deletion, use `git remote prune --dry-run origin` to confirm only stale remote-tracking refs will be pruned, then run `git remote prune origin`.
-8. **Report close-out.** Include the verified PR, promoted tickets, the worktree and branch disposition, the result of updating `main`, any pruned refs, and blockers. If a cleanup step is blocked, preserve the affected work and continue only with steps whose prerequisites still hold. Never force-delete, discard changes, or interfere with active worktrees.
+8. **Report close-out.** Include the verified PR, promoted tickets, the checkout and branch disposition (including whether a separate worktree was used), the result of updating `main`, any pruned refs, and blockers. If a cleanup step is blocked, preserve the affected work and continue only with steps whose prerequisites still hold. Never force-delete, discard changes, or interfere with active worktrees.
 
 ## Human-only tickets
 
@@ -204,10 +215,10 @@ Closed by itself is never enough. A blocker closed as not planned, closed as a d
 
 **Readiness rule.** An agent ticket gets `ready-for-agent` only when every blocker is satisfied. That can happen at publish time (no blockers), or at close-out of the PR or evidence approval that satisfies its last blocker. Human-only tickets are labelled `ready-for-human` instead and are never picked up by agents.
 
-- **Work the frontier.** Ready tickets may run in parallel, each in its own worktree and session. Don't stack branches on unmerged work.
+- **Work the frontier.** Ready tickets may run sequentially in the original checkout or in parallel with a separate checkout and session for each active ticket. Don't stack branches on unmerged work.
 - **Don't edit edges silently.** If implementation reveals a missing or wrong dependency, stop, update the edge, remove `ready-for-agent` if needed, and tell the human owner.
 - **Wide refactors use expand → migrate → contract**, as `to-tickets` sequences them, so `main` stays green between batches.
-- **Partial work:** one PR per branch and worktree. A ticket that needs several PRs gets `Refs` on each, and `Closes` only on the last one.
+- **Partial work:** one PR per feature branch; reuse the original checkout for sequential work. A ticket that needs several PRs gets `Refs` on each, and `Closes` only on the last one.
 
 ### Package and tooling dependencies
 
