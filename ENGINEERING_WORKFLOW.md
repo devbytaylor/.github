@@ -29,7 +29,7 @@ flowchart TD
 
     subgraph Build["3. Implementation (one ticket per session)"]
         B0["Human invokes implement<br/>with a ready ticket"]
-        B1["Agent: check readiness, fetch,<br/>record baseline, create feature branch<br/>(--no-track); ticket worktree only in parallel mode"]
+        B1["Agent: verify baseline<br/>If on a feature branch, read workflow at verified baseline<br/>Check readiness and create feature branch (--no-track)<br/>Ticket worktree only in parallel mode"]
         B2["implement skill<br/>Local checks, commits + independent review"]
         B3["Local handoff<br/>Committed branch + pending verification"]
         B0 --> B1 --> B2 --> B3
@@ -128,7 +128,7 @@ Rules:
 
 Implement each agent ticket in its own session and on its own feature branch. Human-only tickets follow [Human-only tickets](#human-only-tickets) instead.
 
-**Who does what.** The human opens a session in the original checkout and invokes `implement <ticket reference>`. Before the skill writes any code, the agent completes steps 1–3 itself: it checks readiness, fetches, records the baseline, chooses the mode, and creates the branch or worktree. The human never runs Git commands to prepare the repository.
+**Who does what.** The human opens a session in the original checkout and invokes `implement <ticket reference>`. Before the skill writes any code, the agent completes steps 1–3 itself. It verifies the baseline, reads the workflow at that commit if the original checkout is on an existing feature branch, checks readiness, then chooses the mode and creates the branch or worktree. The human never runs Git commands to prepare the repository.
 
 **Checkouts.**
 
@@ -145,21 +145,29 @@ Implement each agent ticket in its own session and on its own feature branch. Hu
 
 If the original checkout is in any other state, such as local changes on `main`, stop and ask the human. Never switch branches in, or commit to, a checkout another session owns.
 
-1. **Check readiness.** Confirm the ticket satisfies the [readiness rule](#ticket-dependencies), even when the label is present. If it doesn't, stop and tell the human.
-2. **Sync and record the requirements baseline** before writing code, as the shared PR template expects:
+1. **Verify and record the baseline at intake.** From the original checkout, fetch `origin/main`, resolve it to a commit SHA, and verify that local `main` is equal to or an ancestor of that commit. Run these commands in order:
 
    ```sh
-   git fetch origin
-   git rev-parse origin/main                       # the baseline SHA
-   git merge-base --is-ancestor main origin/main   # non-zero: local main has unpublished commits
+   git fetch --no-prune origin +refs/heads/main:refs/remotes/origin/main &&
+     BASELINE_SHA=$(git rev-parse --verify 'refs/remotes/origin/main^{commit}') &&
+     git merge-base --is-ancestor refs/heads/main "$BASELINE_SHA" &&
+     printf '%s\n' "$BASELINE_SHA"
    ```
 
-   If local `main` has unpublished commits, stop and report them. Never push, reset or discard them. Record:
-   - the baseline SHA,
+   If any command fails, stop and report what prevented baseline verification. If local `main` has unpublished commits, report them. Never push, reset or discard them. Record the verified SHA printed by the command.
+
+   **When the original checkout is on an existing feature branch**, the verified `origin/main` commit is the source for the engineering workflow. Read the workflow from the recorded SHA before applying its instructions to branch setup or implementation. This command leaves the original checkout on its current branch:
+
+   ```sh
+   git cat-file blob "${BASELINE_SHA}:ENGINEERING_WORKFLOW.md"
+   ```
+
+   If you use a new shell, set `BASELINE_SHA` to the recorded SHA first. If you can't read or verify the workflow at that commit, stop and report the SHA and the blocker. Leave the original checkout intact.
+2. **Check readiness and record the requirements.** Confirm the ticket satisfies the [readiness rule](#ticket-dependencies), even when the label is present. If it doesn't, stop and tell the human. Alongside the baseline SHA, record the evidence the shared PR template expects:
+
    - each spec or ticket issue, with a snapshot or digest of its acceptance criteria,
    - for any committed spec, evidence that its commit is reachable from the baseline (`git merge-base --is-ancestor <spec-sha> <baseline-sha>`).
 
-   If the baseline can't be verified, stop and resolve that first.
 3. **Create the feature branch at the baseline SHA**, so the branch starts exactly where the recorded baseline says. `--no-track` keeps it from tracking anything until publication sets its upstream.
 
    Sequential mode:
