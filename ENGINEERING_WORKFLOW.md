@@ -30,8 +30,9 @@ flowchart TD
     subgraph Build["3. Implementation (one ticket per session)"]
         B0["Human invokes implement<br/>with a ready ticket"]
         B1["Agent: check readiness, fetch,<br/>record baseline, create feature branch<br/>(--no-track); ticket worktree only in parallel mode"]
-        B2["implement skill<br/>(tdd → code-review → commit)"]
-        B0 --> B1 --> B2
+        B2["implement skill<br/>Local checks, commits + independent review"]
+        B3["Local handoff<br/>Committed branch + pending verification"]
+        B0 --> B1 --> B2 --> B3
     end
 
     subgraph Human["Human-only tickets"]
@@ -45,10 +46,12 @@ flowchart TD
         R2{"CI green on head SHA?<br/>(or manual verification)"}
         R3{"Owner approval<br/>recorded for head SHA?"}
         R4["Human merges to main"]
+        R5["Fix, check, review and commit<br/>in implementation checkout, then push"]
         R1 --> R2
-        R2 -- no --> B2
+        R2 -- no --> R5
         R2 -- yes --> R3
-        R3 -- changes requested --> B2
+        R3 -- changes requested --> R5
+        R5 --> R2
         R3 -- yes --> R4
     end
 
@@ -75,7 +78,7 @@ flowchart TD
     S2 --> P1
     P5 --> B0
     P5 --> H1
-    B2 -- review clean --> R1
+    B3 -- human invokes pr --> R1
     R4 -- human confirms merge --> I1
     H2 -- ticket closed as completed --> I4
     I1 -. "environment fixes become tickets" .-> P5
@@ -173,11 +176,20 @@ If the original checkout is in any other state, such as local changes on `main`,
 
    In parallel mode, the agent then moves its working directory into the ticket worktree (for example with `cd` or its tool's worktree support), so that `implement`, its checks and all of the ticket's work run there and never in the original checkout. `<type>` is a Conventional Commits type (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`). Never implement on `main`.
 4. **Implement.** The `implement` skill drives `tdd` at the seams agreed in planning, runs the checks, runs `code-review` (against `CODING_STANDARDS.md` and the ticket or spec), and commits to the ticket's feature branch. Resolve review findings in the same session. Turn anything deliberately deferred into a follow-up ticket.
-5. **Keep the session and the implementation checkout on the feature branch.** Both are needed until `retro` finishes in stage 5. A ticket started before then runs in parallel mode.
+5. **Hand off locally.** The `implement` stage ends after local implementation, checks, independent review and commits. Do not push the branch or open a PR during this stage. Report the committed branch and head SHA, local check and review results, and any verification still due in publication. If the ticket requires CI evidence on the exact PR head, report it as pending for stage 4.
+6. **Keep the session and the implementation checkout on the feature branch.** Both are needed until `retro` finishes in stage 5. A ticket started before then runs in parallel mode.
 
 ## 4. Publication
 
-1. **Write the PR body with `pr`.** Then set the upstream on first publish (`git push -u origin <branch>`) and open the PR against `main` (`gh pr create --body-file …`). `pr`'s Summary, Evidence and Merge Danger come first, and `pr`'s Summary is the PR's Summary. Then add the shared PR template's remaining sections: Linked issue(s), Changes and scope, Requirements provenance, Verification, Safety and deferred work, and Merge checklist.
+Publication begins only when the human explicitly invokes `pr` after the implementation handoff. This gate also applies when a ticket requires CI evidence on the exact PR head. Collect that evidence in step 2.
+
+1. **Write the PR body with `pr`.** Then set the upstream on first publish (`git push -u origin <branch>`) and open the PR against `main` (`gh pr create --body-file …`). `pr`'s Summary, Evidence and Merge Danger come first, and `pr`'s Summary is the PR's Summary. Then add the [shared PR template](https://github.com/devbytaylor/.github/blob/main/.github/PULL_REQUEST_TEMPLATE.md)'s remaining sections: Linked issue(s), Changes and scope, Requirements provenance, Verification, Safety and deferred work, and Merge checklist.
+   Retrieve the template with authenticated GitHub CLI access for private repositories:
+
+   ```sh
+   gh api repos/devbytaylor/.github/contents/.github/PULL_REQUEST_TEMPLATE.md -H "Accept: application/vnd.github.raw"
+   ```
+
    - Use `Closes #<ticket>` only when the PR fully meets the ticket's acceptance criteria. Otherwise use `Refs #<ticket>`.
    - Before asking for approval, [inspect every worktree](#worktree-inspection) and fill in "Unresolved worktree items".
 2. **Verify CI on the exact PR head commit**, as described in [CI verification](#ci-verification). If verification fails, fix it in the same implementation checkout and session, push, and verify the new head.
