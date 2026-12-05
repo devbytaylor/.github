@@ -29,7 +29,7 @@ flowchart TD
 
     subgraph Build["3. Implementation (one ticket per session)"]
         B0["Human invokes implement<br/>with a ready ticket"]
-        B1["Agent: verify baseline, read its workflow<br/>from an existing feature branch, check readiness,<br/>and create feature branch (--no-track)<br/>ticket worktree only in parallel mode"]
+        B1["Agent: verify baseline<br/>If on a feature branch, read workflow at verified baseline<br/>Check readiness and create feature branch (--no-track)<br/>Ticket worktree only in parallel mode"]
         B2["implement skill<br/>Local checks, commits + independent review"]
         B3["Local handoff<br/>Committed branch + pending verification"]
         B0 --> B1 --> B2 --> B3
