@@ -128,7 +128,7 @@ Rules:
 
 Implement each agent ticket in its own session and on its own feature branch. Human-only tickets follow [Human-only tickets](#human-only-tickets) instead.
 
-**Who does what.** The human opens a session in the original checkout and invokes `implement <ticket reference>`. Before the skill writes any code, the agent completes steps 1–3 itself. It verifies the baseline, reads the workflow at that commit if the original checkout is on an existing feature branch, checks readiness, then chooses the mode and creates the branch or worktree. The human never runs Git commands to prepare the repository.
+**Who does what.** The human opens a session in the original checkout and uses the [implementation handoff from `main`](https://github.com/devbytaylor/.github/blob/main/README.md#implementation-handoff) to invoke `implement`. Before the skill writes any code, the agent completes steps 1–3 itself. It verifies the baseline, reads the workflow at that commit if the original checkout is on an existing feature branch, checks readiness, then chooses the mode and creates the branch or worktree. The human never runs Git commands to prepare the repository.
 
 **Checkouts.**
 
