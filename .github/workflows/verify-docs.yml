@@ -25,3 +25,5 @@ jobs:
         run: git rev-parse HEAD
       - name: Verify documentation
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run verify:docs
+      - name: Run documentation verifier regression tests
+        run: npm run test:docs

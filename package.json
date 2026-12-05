@@ -2,7 +2,8 @@
   "name": "devbytaylor-docs",
   "private": true,
   "scripts": {
-    "verify:docs": "node scripts/verify-docs.mjs"
+    "verify:docs": "node scripts/verify-docs.mjs",
+    "test:docs": "node --test test/verify-docs.test.mjs"
   },
   "devDependencies": {
     "github-slugger": "2.0.0",
