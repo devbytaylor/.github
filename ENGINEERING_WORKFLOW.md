@@ -47,7 +47,7 @@ flowchart TD
         R3{"Owner approval<br/>recorded for head SHA?"}
         R4["Human merges to main"]
         R5["Fix, check, review and commit<br/>in implementation checkout, then push"]
-        R6{"Linked issues rechecked<br/>and required evidence complete?"}
+        R6{"Linked issues rechecked<br/>and required verification passed?"}
         R7["Update references, report blocker<br/>and withhold approval request"]
         R1 --> R2
         R2 --> R6
