@@ -43,18 +43,18 @@ flowchart TD
 
     subgraph Publish["4. Publication"]
         R1["pr + open PR"]
-        R2{"CI green on head SHA?<br/>(or manual verification)"}
+        R2["Record verification result<br/>for exact head SHA"]
         R3{"Owner approval<br/>recorded for head SHA?"}
         R4["Human merges to main"]
         R5["Fix, check, review and commit<br/>in implementation checkout, then push"]
         R6{"Linked issues rechecked<br/>and required evidence complete?"}
-        R7["Report blocker and withhold<br/>merge approval request"]
+        R7["Update references, report blocker<br/>and withhold approval request"]
         R1 --> R2
-        R2 -- no --> R7
-        R2 -- yes --> R6
+        R2 --> R6
         R6 -- no --> R7
         R6 -- yes --> R3
-        R7 -- after resolution --> R2
+        R7 -- evidence available --> R2
+        R7 -- fix required --> R5
         R3 -- changes requested --> R5
         R5 --> R2
         R3 -- yes --> R4
@@ -205,12 +205,12 @@ Publication begins only when the human explicitly invokes `pr` after the impleme
 
    - Use `Refs #<ticket>` while required verification is pending or when the work is intentionally partial. Use `Closes #<ticket>` only when the PR fully meets the ticket's acceptance criteria.
    - Before asking for approval, [inspect every worktree](#worktree-inspection) and fill in "Unresolved worktree items".
-2. **Verify CI on the exact PR head commit**, as described in [CI verification](#ci-verification). If verification fails, fix it in the same implementation checkout and session, push, and verify the new head.
-3. **Recheck every linked issue before requesting merge approval.** Compare each issue's acceptance criteria with the current PR head and the recorded verification evidence for that SHA. Update the PR body and merge checklist to reflect the result:
+2. **Verify CI on the exact PR head commit**, as described in [CI verification](#ci-verification). Record the result, including missing or failed checks, for the linked-issue recheck.
+3. **Recheck every linked issue before requesting merge approval.** Run this recheck even when verification is blocked. Compare each issue's acceptance criteria with the current PR head and the recorded verification evidence for that SHA. Update the PR body and merge checklist to reflect the result:
 
    - **Complete:** Use `Closes #<ticket>` once all acceptance criteria are satisfied and the required evidence is recorded. Change any provisional `Refs #<ticket>` to `Closes #<ticket>`.
    - **Intentionally partial:** Keep `Refs #<ticket>` and document the remaining scope. Required verification still applies to the work in the PR.
-   - **Verification blocked:** Keep or restore `Refs #<ticket>` for any issue whose completion is unverified. Report missing or failed required evidence and mark the PR as blocked. Withhold the merge approval request.
+   - **Verification blocked:** Keep or restore `Refs #<ticket>` for any issue whose completion is unverified. Report missing evidence or failed checks and mark the PR as blocked. Withhold the merge approval request. Fix failures in the same implementation checkout and session, then push and verify the new head.
 
    After any change to the PR head, repeat verification and the linked-issue recheck before requesting approval for the new SHA.
 4. **Get merge approval, then the human merges**, following [Merge governance](#merge-governance).

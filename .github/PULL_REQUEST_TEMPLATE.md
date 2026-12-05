@@ -48,7 +48,7 @@
 - [ ] Before requesting merge approval, rechecked each linked issue's acceptance criteria against the current PR head and its recorded verification evidence. Repeat after any head change.
 - [ ] Updated the PR body to use `Closes #...` only where all acceptance criteria are satisfied and verified. Intentionally partial issues keep `Refs #...` and their remaining scope is documented.
 - [ ] Required verification passed and its evidence is recorded for the current PR head. If evidence is missing or verification failed, report the PR as blocked, use `Refs #...` for any unverified issue, and withhold the merge approval request.
-- [ ] PR scope and verification evidence match the current commit
+- [ ] PR scope matches the current PR head
 - [ ] Before implementation, verified each required repository specification commit was reachable from the recorded requirements baseline; stopped and resolved any unverifiable baseline (or documented N/A for issue-only scope)
 - [ ] Required repository specifications are committed and included in this PR or already in the default branch
 - [ ] Issue-only acceptance criteria match the approved snapshot/digest, or reapproval is documented
