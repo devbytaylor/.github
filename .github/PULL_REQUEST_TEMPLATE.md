@@ -6,7 +6,7 @@
 
 <!-- Replace this comment with actual issue references:
      - Use "Closes #123" ONLY when this PR fully satisfies the issue's acceptance criteria.
-     - Use "Refs #123" for partial work or follow-ups that must remain open.
+     - Use "Refs #123" while required verification is pending or for partial work that must remain open.
      - Add one line per issue as needed.
      - GitHub closes linked issues only when the PR is merged into the repository's default branch.
      Never imply an issue is complete based solely on passing tests. -->
@@ -45,7 +45,9 @@
 
 ## Merge checklist
 
-- [ ] All fully resolved issues use `Closes #...`; incomplete work uses `Refs #...`
+- [ ] Before requesting merge approval, rechecked each linked issue's acceptance criteria against the current PR head and its recorded verification evidence. Repeat after any head change.
+- [ ] Updated the PR body to use `Closes #...` only where all acceptance criteria are satisfied and verified. Intentionally partial issues keep `Refs #...` and their remaining scope is documented.
+- [ ] Required verification passed and its evidence is recorded for the current PR head. If evidence is missing or verification failed, report the PR as blocked, use `Refs #...` for any unverified issue, and withhold the merge approval request.
 - [ ] PR scope and verification evidence match the current commit
 - [ ] Before implementation, verified each required repository specification commit was reachable from the recorded requirements baseline; stopped and resolved any unverifiable baseline (or documented N/A for issue-only scope)
 - [ ] Required repository specifications are committed and included in this PR or already in the default branch
