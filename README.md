@@ -10,8 +10,8 @@ implement <ticket reference>
 Before opening the checkout's ENGINEERING_WORKFLOW.md, use Step 1 under Implementation to fetch and verify origin/main and record its commit SHA:
 https://github.com/devbytaylor/.github/blob/main/ENGINEERING_WORKFLOW.md#3-implementation
 
-On main, continue from that Implementation entry point after verifying the baseline.
-On an existing feature branch, use Step 1 to open the Implementation section from the recorded SHA. Follow the procedures linked from that same revision.
+On main, open Implementation at the recorded SHA if the repository tracks the workflow. If it uses only the shared workflow, continue from the entry point above.
+On an existing feature branch, use Step 1 to open Implementation from the recorded SHA. Follow the procedures linked from that same revision.
 In either case, check readiness before setting up the ticket branch or worktree.
 ```
 

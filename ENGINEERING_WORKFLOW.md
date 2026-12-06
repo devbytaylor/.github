@@ -161,22 +161,23 @@ If the original checkout is in any other state, such as local changes on `main`,
 
    If any command fails, stop and report what prevented baseline verification. If local `main` has unpublished commits, report them. Never push, reset or discard them. Record the verified SHA printed by the command.
 
-   **When the original checkout is on `main`**, continue from the [Implementation entry point](#3-implementation) after verifying the baseline.
+   **When the original checkout is on `main`**, use the command below to open Implementation at the recorded SHA if the repository tracks this workflow. If the repository uses only the shared workflow, continue from the [Implementation entry point](#3-implementation) used for step 1.
 
-   **When the original checkout is on an existing feature branch**, open the Implementation section from the recorded SHA before applying its instructions to branch setup or implementation. The command below prints just that section and leaves the original checkout on its current branch.
+   **When the original checkout is on an existing feature branch**, open the Implementation section from the recorded SHA before applying its instructions to branch setup or implementation. The command prints just that section and leaves the original checkout on its current branch.
 
    ```sh
    WORKFLOW=$(git cat-file blob "${BASELINE_SHA}:ENGINEERING_WORKFLOW.md") &&
      printf '%s\n' "$WORKFLOW" | awk -v heading='## 3. Implementation' '
        BEGIN { heading_depth = index(heading, " ") }
-       $0 == heading { found = 1; print; next }
-       found && /^#+ / && index($0, " ") <= heading_depth { exit }
+       /^[[:space:]]*```/ { in_code_block = !in_code_block }
+       !in_code_block && $0 == heading { found = 1; print; next }
+       found && !in_code_block && /^#+ / && index($0, " ") <= heading_depth { exit }
        found { print }
        END { if (!found) exit 1 }
      '
    ```
 
-   Follow links to other workflow procedures at the same SHA. In GitHub, use the recorded SHA as the revision and keep the link's fragment. From the command line, use the same extraction command with the target section's exact Markdown heading (for example, `### Ticket dependencies`).
+   Follow links to other workflow procedures at the same SHA. In GitHub, use the recorded SHA as the revision and keep the link's fragment. From the command line, use the same extraction command with the target section's exact Markdown heading (for example, `### Ticket dependencies`). For a link to a numbered step, extract the stage that contains it.
 
    If you use a new shell, set `BASELINE_SHA` to the recorded SHA first. If you can't read or verify the workflow at that commit, stop and report the SHA and the blocker. Leave the original checkout intact.
 2. **Check readiness and record the requirements.** Confirm the ticket satisfies the [readiness rule](#ticket-dependencies), even when the label is present. If it doesn't, stop and tell the human. Alongside the baseline SHA, record the evidence the shared PR template expects:
