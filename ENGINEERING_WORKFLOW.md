@@ -28,8 +28,8 @@ flowchart TD
     end
 
     subgraph Build["3. Implementation (one ticket per session)"]
-        B0["Human invokes implement<br/>with a ready ticket"]
-        B1["Agent: verify baseline<br/>If on a feature branch, read workflow at verified baseline<br/>Check readiness and create feature branch (--no-track)<br/>Ticket worktree only in parallel mode"]
+        B0["Human invokes implement<br/>with a ready ticket's issue URL"]
+        B1["Agent: match issue repository to origin, then verify baseline<br/>If on a feature branch, read workflow at verified baseline<br/>Check readiness and create feature branch (--no-track)<br/>Ticket worktree only in parallel mode"]
         B2["implement skill<br/>Local checks, commits + independent review"]
         B3["Local handoff<br/>Committed branch + pending verification"]
         B0 --> B1 --> B2 --> B3
@@ -133,7 +133,7 @@ Rules:
 
 Implement each agent ticket in its own session and on its own feature branch. Human-only tickets follow [Human-only tickets](#human-only-tickets) instead.
 
-**Who does what.** The human opens a session in the original checkout and uses the [implementation handoff from `main`](https://github.com/devbytaylor/.github/blob/main/README.md#implementation-handoff) to invoke `implement`. Before the skill writes any code, the agent completes steps 1–3 itself. It verifies the baseline, reads the workflow at that commit if the original checkout is on an existing feature branch, checks readiness, then chooses the mode and creates the branch or worktree. The human never runs Git commands to prepare the repository.
+**Who does what.** The human opens a session in the ticket repository's original checkout and uses the [implementation handoff from `main`](https://github.com/devbytaylor/.github/blob/main/README.md#implementation-handoff) to invoke `implement` with the full GitHub issue URL. Before the skill writes any code, the agent completes steps 1–3 itself. It checks the repository, verifies the baseline, reads the workflow at that commit if the original checkout is on an existing feature branch, checks readiness, then chooses the mode and creates the branch or worktree. The human never runs Git commands to prepare the repository.
 
 **Checkouts.**
 
@@ -150,7 +150,9 @@ Implement each agent ticket in its own session and on its own feature branch. Hu
 
 If the original checkout is in any other state, such as local changes on `main`, stop and ask the human. Never switch branches in, or commit to, a checkout another session owns.
 
-1. **Verify and record the baseline at intake.** From the original checkout, fetch `origin/main`, resolve it to a commit SHA, and verify that local `main` is equal to or an ancestor of that commit. Run these commands in order:
+1. **Verify the ticket repository and record the baseline at intake.** Before loading the ticket, fetching `origin/main`, or creating a branch or worktree, compare the GitHub host and `owner/repo` in the full issue URL with the repository returned by `git remote get-url origin` in the original checkout. Treat HTTPS and SSH URLs for the same repository as equivalent, ignoring a trailing slash or the `.git` suffix. If the repositories differ, report both and stop so the human can open the correct checkout. If the issue URL or `origin` is missing or its repository cannot be identified, report what is needed to verify the match and stop.
+
+   Once the repositories match, fetch `origin/main` from the original checkout, resolve it to a commit SHA, and verify that local `main` is equal to or an ancestor of that commit. Run these commands in order:
 
    ```sh
    git fetch --no-prune origin +refs/heads/main:refs/remotes/origin/main &&
