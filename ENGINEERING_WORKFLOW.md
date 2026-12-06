@@ -161,11 +161,23 @@ If the original checkout is in any other state, such as local changes on `main`,
 
    If any command fails, stop and report what prevented baseline verification. If local `main` has unpublished commits, report them. Never push, reset or discard them. Record the verified SHA printed by the command.
 
-   **When the original checkout is on an existing feature branch**, the verified `origin/main` commit is the source for the engineering workflow. Read the workflow from the recorded SHA before applying its instructions to branch setup or implementation. This command leaves the original checkout on its current branch:
+   **When the original checkout is on `main`**, use the command below to open Implementation at the recorded SHA if the repository tracks this workflow. If the repository uses only the shared workflow, continue from the [Implementation entry point](#3-implementation) used for step 1.
+
+   **When the original checkout is on an existing feature branch**, open the Implementation section from the recorded SHA before applying its instructions to branch setup or implementation. The command prints just that section and leaves the original checkout on its current branch.
 
    ```sh
-   git cat-file blob "${BASELINE_SHA}:ENGINEERING_WORKFLOW.md"
+   WORKFLOW=$(git cat-file blob "${BASELINE_SHA}:ENGINEERING_WORKFLOW.md") &&
+     printf '%s\n' "$WORKFLOW" | awk -v heading='## 3. Implementation' '
+       BEGIN { heading_depth = index(heading, " ") }
+       /^[[:space:]]*```/ { in_code_block = !in_code_block }
+       !in_code_block && $0 == heading { found = 1; print; next }
+       found && !in_code_block && /^#+ / && index($0, " ") <= heading_depth { exit }
+       found { print }
+       END { if (!found) exit 1 }
+     '
    ```
+
+   Follow links to other workflow procedures at the same SHA. In GitHub, use the recorded SHA as the revision and keep the link's fragment. From the command line, use the same extraction command with the target section's exact Markdown heading (for example, `### Ticket dependencies`). For a link to a numbered step, extract the stage that contains it.
 
    If you use a new shell, set `BASELINE_SHA` to the recorded SHA first. If you can't read or verify the workflow at that commit, stop and report the SHA and the blocker. Leave the original checkout intact.
 2. **Check readiness and record the requirements.** Confirm the ticket satisfies the [readiness rule](#ticket-dependencies), even when the label is present. If it doesn't, stop and tell the human. Alongside the baseline SHA, record the evidence the shared PR template expects:
@@ -189,7 +201,7 @@ If the original checkout is in any other state, such as local changes on `main`,
 
    In parallel mode, the agent then moves its working directory into the ticket worktree (for example with `cd` or its tool's worktree support), so that `implement`, its checks and all of the ticket's work run there and never in the original checkout. `<type>` is a Conventional Commits type (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`). Never implement on `main`.
 4. **Implement.** The `implement` skill drives `tdd` at the seams agreed in planning, runs the checks, runs `code-review` (against `CODING_STANDARDS.md` and the ticket or spec), and commits to the ticket's feature branch. Resolve review findings in the same session. Turn anything deliberately deferred into a follow-up ticket.
-5. **Hand off locally.** The `implement` stage ends after local implementation, checks, independent review and commits. Do not push the branch or open a PR during this stage. Report the committed branch and head SHA, local check and review results, and any verification still due in publication. If the ticket requires CI evidence on the exact PR head, report it as pending for stage 4.
+5. **Hand off locally.** The `implement` stage ends after local implementation, checks, independent review and commits. Do not push the branch or open a PR during this stage. Report the committed branch and head SHA, local check and review results, and any verification still due in [Publication](#4-publication). If the ticket requires CI evidence on the exact PR head, report it as pending for stage 4.
 6. **Keep the session and the implementation checkout on the feature branch.** Both are needed until `retro` finishes in stage 5. A ticket started before then runs in parallel mode.
 
 ## 4. Publication
@@ -206,7 +218,7 @@ Publication begins only when the human explicitly invokes `pr` after the impleme
    - Use `Refs #<ticket>` while required verification is pending or when the work is intentionally partial. Use `Closes #<ticket>` only when the PR fully meets the ticket's acceptance criteria.
    - Before asking for approval, [inspect every worktree](#worktree-inspection) and fill in "Unresolved worktree items".
 2. **Verify CI on the exact PR head commit**, as described in [CI verification](#ci-verification). Record the result, including missing or failed checks, for the linked-issue recheck.
-3. **Recheck every linked issue before requesting merge approval.** Run this recheck even when verification is blocked. Compare each issue's acceptance criteria with the current PR head and the recorded verification evidence for that SHA. Update the PR body and merge checklist to reflect the result:
+3. <a name="linked-issue-recheck"></a>**Recheck every linked issue before requesting merge approval.** Run this recheck even when verification is blocked. Compare each issue's acceptance criteria with the current PR head and the recorded verification evidence for that SHA. Update the PR body and merge checklist to reflect the result:
 
    - **Complete:** Use `Closes #<ticket>` once all acceptance criteria are satisfied and the required evidence is recorded. Change any provisional `Refs #<ticket>` to `Closes #<ticket>`.
    - **Intentionally partial:** Keep `Refs #<ticket>` and document the remaining scope. Required verification still applies to the work in the PR.
@@ -215,16 +227,18 @@ Publication begins only when the human explicitly invokes `pr` after the impleme
    After any change to the PR head, repeat verification and the linked-issue recheck before requesting approval for the new SHA.
 4. **Get merge approval, then the human merges**, following [Merge governance](#merge-governance).
 
+After the human confirms the merge, use [Continuous improvement and close-out](#5-continuous-improvement-and-close-out).
+
 ## 5. Continuous improvement and close-out
 
 After a human confirms the merge, complete these steps in order in the implementation session. The agent owns close-out once `retro` finishes.
 
 1. **The human invokes `retro`** while the implementation checkout and session are still present, so the retro can read the actual session and inspect the files it touched. It suggests changes to the agent's **environment** (navigation pointers, automated checks, `CODING_STANDARDS.md`, steering files, tool economy, information access), not to the shipped code. Accepted suggestions become tickets. Fix problems in the repo's environment, never in the skills.
-2. **Verify the merge and publication.** Confirm in GitHub that the intended PR is `MERGED` into this repository's `main` and record the merge commit. Verify that the PR's published head repository and branch are the ones used for this work, and that its head SHA matches the local feature branch tip and the implementation checkout's `HEAD`.
+2. <a name="verify-merge-and-publication"></a>**Verify the merge and publication.** Confirm in GitHub that the intended PR is `MERGED` into this repository's `main` and record the merge commit. Verify that the PR's published head repository and branch are the ones used for this work, and that its head SHA matches the local feature branch tip and the implementation checkout's `HEAD`.
    Use [worktree inspection](#worktree-inspection) to check for staged, unstaged, untracked, or unfinished work and stashes associated with the implementation checkout. In parallel mode, also check the ticket worktree's ignored files for local work that removal would discard. If any verification fails or local work remains, stop close-out, preserve the work, and report the blocker.
 3. **Confirm the ticket outcome.** A `Closes` PR should have closed its ticket as completed. A `Refs` ticket stays open. Never close an agent ticket by hand.
 4. **Promote newly ready tickets.** Apply `ready-for-agent` to each ticket that now satisfies the [readiness rule](#ticket-dependencies).
-5. **Release the implementation checkout.**
+5. <a name="safe-cleanup"></a>**Release the implementation checkout.**
    - **Sequential mode:** nothing is removed. The original checkout leaves the feature branch in step 6.
    - **Parallel mode:** identify the ticket worktree in the inventory, confirm it belongs to this session, and make sure it is no longer in use (including the user's app, editor and terminals). Recheck that its branch, head and contents are safe to remove, then run `git -C <original-checkout> worktree remove <ticket-worktree-path>`. If removal isn't safe, keep the worktree and report the blocker. Run the remaining steps with `git -C <original-checkout>`. They change only shared refs, except the gated switch in step 6.
 6. **Refresh local `main`.** Run `git fetch --no-prune origin` to keep remote-tracking refs available for the branch deletion check. After a successful fetch, verify that `origin/main` contains the PR's merge commit and that local `main` is equal to or an ancestor of `origin/main`. If local `main` has unpublished commits, leave it alone, skip the update and report them.
